@@ -1,0 +1,706 @@
+{
+  "name": "Smart Factory Maintenance Agent",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "89f341ab-2a7a-4477-be17-b0c352e44b87",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "7ee43c82-ad1e-4879-b717-ba840ee9333a",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        -80,
+        -64
+      ],
+      "webhookId": "89f341ab-2a7a-4477-be17-b0c352e44b87"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst data = $('Webhook').all()[0].json;\n\nconst machine_id = String(data.machine_id ?? \"\").trim();\nconst machine_name = data.machine_name ?? \"Industrial Motor\";\nconst temperature = Number(data.temperature);\nconst vibration = Number(data.vibration);\nconst temperature_limit = Number(data.temperature_limit);\nconst vibration_limit = Number(data.vibration_limit);\nconst production_status = String(data.production_status ?? \"\").toLowerCase();\n\nconst errors = [];\n\nif (![\"M101\", \"M102\", \"M103\"].includes(machine_id)) errors.push(\"Invalid machine ID\");\nif (!Number.isFinite(temperature) || temperature < -20 || temperature > 250) errors.push(\"Invalid temperature\");\nif (!Number.isFinite(vibration) || vibration < 0 || vibration > 100) errors.push(\"Invalid vibration\");\nif (!Number.isFinite(temperature_limit) || temperature_limit <= 0) errors.push(\"Invalid temperature limit\");\nif (!Number.isFinite(vibration_limit) || vibration_limit <= 0) errors.push(\"Invalid vibration limit\");\nif (![\"normal\", \"critical\", \"warning\"].includes(production_status)) errors.push(\"Invalid production status\");\n\nconst valid = errors.length === 0;\nconst utilization = Math.max(temperature / temperature_limit, vibration / vibration_limit);\n\nreturn [{\n  json: {\n    ...data,\n    machine_id,\n    machine_name,\n    temperature,\n    vibration,\n    temperature_limit,\n    vibration_limit,\n    production_status,\n    valid,\n    guardrail_status: valid ? \"PASSED\" : \"REJECTED\",\n    fault_detected: valid && (temperature > temperature_limit || vibration > vibration_limit),\n    risk_level: utilization >= 1 ? \"HIGH\" : utilization >= 0.8 ? \"MEDIUM\" : \"LOW\",\n    errors\n  }\n}];\n\n"
+      },
+      "id": "94ba52aa-a4f0-44eb-a484-b5178e51809f",
+      "name": "Code in JavaScript",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        128,
+        -64
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "9cd4aca7-b450-490f-a6ca-96105987663c",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "5ff7065c-3c55-440d-8a0e-249c19807859",
+      "name": "If",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1008,
+        -128
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "79519d8a-a0c0-4b60-b455-7bf49814ab04",
+              "name": "guardrail_status",
+              "value": "PASSED",
+              "type": "string"
+            },
+            {
+              "id": "40f0baaa-b794-476f-b592-bb2441da6dda",
+              "name": "=machine_id",
+              "value": "={{ $json.machine_id }}",
+              "type": "string"
+            },
+            {
+              "id": "bd4a1e68-56df-467f-8bed-3181d8b4cc60",
+              "name": "fault_detected",
+              "value": "={{ $json.temperature > $json.temperature_limit || $json.vibration > $json.vibration_limit }}",
+              "type": "string"
+            },
+            {
+              "id": "ac2922f3-b040-45e7-a215-a6ff3724783f",
+              "name": "risk_level",
+              "value": "={{\n  Math.max(\n    $json.temperature / $json.temperature_limit,\n    $json.vibration / $json.vibration_limit\n  ) >= 1\n    ? \"HIGH\"\n    : Math.max(\n        $json.temperature / $json.temperature_limit,\n        $json.vibration / $json.vibration_limit\n      ) >= 0.8\n      ? \"MEDIUM\"\n      : \"LOW\"\n}}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        672,
+        -464
+      ],
+      "id": "41f44e8a-da96-472e-9c17-fd72f71af042",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d9c543f4-96b0-482d-8fb2-94925651d442",
+              "name": "guardrail_status",
+              "value": "FAILED",
+              "type": "string"
+            },
+            {
+              "id": "7d1a5945-944d-44ab-8162-253b1fe5ba76",
+              "name": "decision",
+              "value": "REJECTED",
+              "type": "string"
+            },
+            {
+              "id": "70faa211-8708-4d96-b147-276c1b03e9cf",
+              "name": "action",
+              "value": "Request sensor inspection",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        368,
+        176
+      ],
+      "id": "a49a64e7-4910-442b-87a6-fddcbdac0096",
+      "name": "Edit Fields1"
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "ILh3CR5735QS32ZW",
+          "mode": "list",
+          "cachedResultName": "Machine_Maintenance_History",
+          "cachedResultUrl": "/projects/xAwpohypCrzlqYSr/datatables/ILh3CR5735QS32ZW"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "machine_id": "M102",
+            "machine_name": "Industrial Motor",
+            "temperature": 87,
+            "vibration": 14,
+            "status": "Completed",
+            "event_timestamp": "2026-12-10",
+            "fault": "Abnormal vibration",
+            "maintenance_action": "Bearing lubrication"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "machine_id",
+              "displayName": "machine_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "machine_name",
+              "displayName": "machine_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "temperature",
+              "displayName": "temperature",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "vibration",
+              "displayName": "vibration",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "fault",
+              "displayName": "fault",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "maintenance_action",
+              "displayName": "maintenance_action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "event_timestamp",
+              "displayName": "event_timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        432,
+        32
+      ],
+      "id": "6ea23cc1-cf4c-4a4f-9bde-a17e9a98fc59",
+      "name": "Insert row",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "ILh3CR5735QS32ZW",
+          "mode": "list",
+          "cachedResultName": "Machine_Maintenance_History",
+          "cachedResultUrl": "/projects/xAwpohypCrzlqYSr/datatables/ILh3CR5735QS32ZW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "machine_id",
+              "keyValue": "={{ $json.machine_id }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        304,
+        -320
+      ],
+      "id": "6a70c311-41c5-40a5-a5f4-8a64fcef1fd8",
+      "name": "Get row(s)"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=\nYou are a Smart Factory Maintenance Engineer.\n\nAnalyse the current machine readings:\n\n{{ JSON.stringify($('Edit Fields').first().json) }}\n\nPrevious maintenance history:\n\n{{ JSON.stringify($('Get row(s)').all().map(item => item.json)) }}\n\nIdentify:\n1. Machine fault.\n2. Possible causes.\n3. Risk level.\n4. Recommended maintenance actions.\n5. Whether human approval is required.\n\nReturn your answer in JSON format.\n",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        896,
+        112
+      ],
+      "id": "ad8a7451-4b19-4af2-b97e-b688e27f51d1",
+      "name": "Gemini Maintenance Planner"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        688,
+        352
+      ],
+      "id": "584ccba8-e55c-4054-8011-c7975834597f",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "1SUB1TgOpzDV25mS",
+          "name": "Google Gemini(PaLM) Api account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=\nYou are reviewing a maintenance recommendation generated\nby another AI agent.\n\nCURRENT MACHINE DATA:\n\n{{ JSON.stringify($('Code in JavaScript').first().json) }}\n\nPLANNER'S RECOMMENDATION:\n\n{{ JSON.stringify($('Gemini Maintenance Planner').first().json) }}\n\nEvaluate the planner's recommendation.\n\nCheck:\n\n1. Is the detected fault consistent with the sensor readings?\n2. Are the possible causes reasonable?\n3. Is the maintenance plan suitable?\n4. Does it consider previous machine history?\n5. Is the risk level appropriate?\n6. Does it require human approval for critical actions?\n7. Is the recommendation safe?\n\nIf the plan is reasonable, approve it.\n\nIf the plan is incorrect or insufficiently supported,\nreject it and explain what must be corrected.\n\nReturn JSON in this format:\n\n{\n  \"critic_status\": \"APPROVED or REJECTED\",\n  \"feedback\": \"Your explanation\",\n  \"safety_check\": \"PASSED or FAILED\",\n  \"correction_required\": true,\n  \"reason\": \"Explanation of your decision\"\n}\n",
+        "options": {
+          "systemMessage": "\nYou are a strict Industrial Maintenance Safety Reviewer.\n\nYou are NOT the maintenance planner.\n\nYour responsibility is to independently review another\nAI agent's maintenance recommendation.\n\nRules:\n\n1. Never automatically approve every recommendation.\n2. Check the actual sensor readings.\n3. Check the historical maintenance records.\n4. Reject unsupported diagnoses.\n5. Reject unsafe maintenance recommendations.\n6. Never authorize machine shutdown.\n7. Major repairs require human approval.\n8. Provide clear correction feedback when rejecting a plan.\n\nReturn only the requested JSON structure.\n"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1344,
+        160
+      ],
+      "id": "ea3ac165-4c29-4059-a27e-068c3bd3855c",
+      "name": "Maintenance Critic"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1232,
+        368
+      ],
+      "id": "6b1d60bb-0ba6-479c-957e-6fac1ae2e295",
+      "name": "Google Gemini Chat Model1",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "1SUB1TgOpzDV25mS",
+          "name": "Google Gemini(PaLM) Api account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "\nconst raw = $json.output ?? $json;\n\nlet critic;\n\nif (typeof raw === \"string\") {\n  let cleaned = raw.trim();\n\n  cleaned = cleaned.replace(/```json/gi, \"\");\n  cleaned = cleaned.replace(/```/g, \"\");\n  cleaned = cleaned.trim();\n\n  const start = cleaned.indexOf(\"{\");\n  const end = cleaned.lastIndexOf(\"}\");\n\n  if (start === -1 || end === -1) {\n    throw new Error(\"Invalid Critic response: JSON not found\");\n  }\n\n  critic = JSON.parse(\n    cleaned.substring(start, end + 1)\n  );\n} else {\n  critic = raw;\n}\n\nconst attempt = Number($json.attempt || 1);\n\nconst status = String(\n  critic.critic_status || \"\"\n).toUpperCase();\n\nconst approved = status === \"APPROVED\";\n\nreturn {\n  json: {\n    machine_id: $('Webhook').first().json.machine_id,\n    critic_status: status,\n    feedback: critic.feedback || \"\",\n    safety_check: critic.safety_check || \"\",\n    reason: critic.reason || \"\",\n    attempt: attempt,\n    approved: approved,\n    retry_limit_reached: !approved && attempt >= 3,\n    next_attempt: approved ? attempt : attempt + 1\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1664,
+        160
+      ],
+      "id": "5b5d23ec-17fc-4798-bcce-09c0dcc2d0fe",
+      "name": "Retry Counter"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "89a03f8f-4f9c-402d-bbbe-bee80afed4a8",
+              "leftValue": "={{ $json.approved }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1888,
+        160
+      ],
+      "id": "6ea352b8-a804-466b-aecc-a2a23e980fe9",
+      "name": "Check Critic Decision"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "b38a34b9-5c71-48fb-973a-5a591e25a02e",
+              "leftValue": "={{ $json.retry_limit_reached }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2112,
+        256
+      ],
+      "id": "6f2fed0b-d1ec-45bc-9f72-5b5c3efb0a47",
+      "name": "If1"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst history = $input.all().map(item => item.json);\n\nreturn [\n  {\n    json: {\n      history_count: history.length,\n      history: history\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        992,
+        -352
+      ],
+      "id": "75fff49a-a8dd-4b0b-90fe-896b0fc55f3e",
+      "name": "Aggregate Machine History"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c4d6b260-8e47-43e4-8cb9-9b28a55cd98f",
+              "name": "=machine_id",
+              "value": "={{ $('Webhook').first().json.machine_id }}",
+              "type": "string"
+            },
+            {
+              "id": "a892a7ff-7b77-417c-9dc3-8b37618a4f48",
+              "name": " final_decision",
+              "value": "={{ $json.critic_status === \"APPROVED\" ? \"MAINTENANCE PLAN APPROVED\" : \"REJECTED - HUMAN INTERVENTION REQUIRED\" }}",
+              "type": "string"
+            },
+            {
+              "id": "6c418fda-ddea-40eb-8ebe-e73b089695dd",
+              "name": "safety_status",
+              "value": "={{ $json.safety_check }}",
+              "type": "string"
+            },
+            {
+              "id": "9b9205d8-9eca-4c5e-8b1e-f93b0f70e08e",
+              "name": "explanation",
+              "value": "={{ $json.reason }}",
+              "type": "string"
+            },
+            {
+              "id": "70a0f862-5dfc-48aa-9f17-8c16d9efcddb",
+              "name": "next_action",
+              "value": "Human manager review before critical maintenance",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        2336,
+        352
+      ],
+      "id": "2af4afd3-00c2-4635-bb38-1b2ae2a7e8bb",
+      "name": "Final Maintenance Decision"
+    }
+  ],
+  "pinData": {
+    "Webhook": [
+      {
+        "json": {
+          "machine_id": "M101",
+          "machine_name": "Industrial Motor",
+          "temperature": 60,
+          "vibration": 5,
+          "temperature_limit": 80,
+          "vibration_limit": 10,
+          "production_status": "normal",
+          "spare_part": "Motor Bearing"
+        }
+      }
+    ]
+  },
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Edit Fields1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Get row(s)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert row": {
+      "main": [
+        [
+          {
+            "node": "Get row(s)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s)": {
+      "main": [
+        [
+          {
+            "node": "Aggregate Machine History",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Gemini Maintenance Planner",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Maintenance Planner": {
+      "main": [
+        [
+          {
+            "node": "Maintenance Critic",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Maintenance Critic",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Maintenance Critic": {
+      "main": [
+        [
+          {
+            "node": "Retry Counter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retry Counter": {
+      "main": [
+        [
+          {
+            "node": "Check Critic Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Critic Decision": {
+      "main": [
+        [
+          {
+            "node": "If1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "If1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate Machine History": {
+      "main": [
+        [
+          {
+            "node": "Gemini Maintenance Planner",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If1": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Final Maintenance Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "de213451-2d6c-41fe-a4ac-d5a3bcd9c1f8",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "db73489952aaa37b3b2c672e345f7800ac65229c0bfab2d26f74e192920144ed"
+  },
+  "nodeGroups": [],
+  "id": "XiqJkgu93xMYALzB",
+  "tags": []
+}
